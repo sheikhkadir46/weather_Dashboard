@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nimbus — Global Weather</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700&family=Instrument+Sans:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --glass:rgba(255,255,255,0.09);
+  --glass-b:rgba(255,255,255,0.16);
+  --text:  #ffffff;
+  --text-b:rgba(255,255,255,0.72);
+  --text-c:rgba(255,255,255,0.42);
+  --ease:  cubic-bezier(.4,0,.2,1);
+  --t:     0.28s var(--ease);
+  --r:     18px;
+}
+html{font-size:16px}
+body{
+  font-family:'Instrument Sans',sans-serif;
+  min-height:100vh;color:var(--text);
+  overflow-x:hidden;transition:background 1.5s var(--ease);
+  background:linear-gradient(155deg,#0a2a4a,#0e4080 28%,#1565c0 58%,#42a5f5);
+  position:relative;
+}
+
+/* atmosphere */
+#atmo{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.drop{position:absolute;background:rgba(255,255,255,.55);border-radius:1px;animation:dropFall linear infinite}
+@keyframes dropFall{from{transform:translateY(-30px) rotate(15deg);opacity:0}5%{opacity:1}95%{opacity:.7}to{transform:translateY(110vh) rotate(15deg) translateX(var(--dx,15px));opacity:0}}
+.flake{position:absolute;background:rgba(255,255,255,.85);border-radius:50%;animation:flakeFall linear infinite}
+@keyframes flakeFall{from{transform:translateY(-20px);opacity:0}8%{opacity:1}to{transform:translateY(110vh) translateX(var(--dx,30px));opacity:0}}
+.star2{position:absolute;background:white;border-radius:50%;animation:twink ease-in-out infinite alternate}
+@keyframes twink{from{opacity:.1;transform:scale(1)}to{opacity:.9;transform:scale(1.6)}}
+
+/* layout */
+.app{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column}
+
+/* header */
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:1.1rem 1.6rem;flex-wrap:wrap;gap:.7rem;
+  border-bottom:1px solid rgba(255,255,255,.07);
+  background:rgba(0,0,0,.14);backdrop-filter:blur(12px);
+  position:sticky;top:0;z-index:50;
+}
+.logo{font-family:'Syne',sans-serif;font-size:1.45rem;font-weight:700;letter-spacing:-.03em;display:flex;align-items:center;gap:.4rem;user-select:none}
+.logo em{opacity:.5;font-style:normal;font-weight:400}
+.hdr-r{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+
+/* badge */
+#badge{font-size:.74rem;padding:.33rem .75rem;border-radius:50px;border:1px solid;cursor:pointer;transition:var(--t);font-family:'Instrument Sans',sans-serif;white-space:nowrap}
+#badge.ok  {background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.4);color:rgb(134,239,172)}
+#badge.demo{background:rgba(251,191,36,.15);border-color:rgba(251,191,36,.4);color:rgb(253,224,71)}
+#badge:hover{opacity:.8}
+
+/* pill */
+.pill{font-family:'Instrument Sans',sans-serif;font-size:.82rem;font-weight:500;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:white;padding:.48rem .9rem;border-radius:50px;cursor:pointer;display:flex;align-items:center;gap:.32rem;transition:var(--t);backdrop-filter:blur(6px);white-space:nowrap}
+.pill:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
+.pill:active{transform:scale(.97)}
+
+/* search */
+.s-wrap{position:relative}
+.s-box{display:flex;align-items:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:50px;overflow:visible;transition:var(--t);backdrop-filter:blur(8px)}
+.s-box:focus-within{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.38);box-shadow:0 0 0 3px rgba(255,255,255,.07)}
+#sIn{font-family:'Instrument Sans',sans-serif;font-size:.88rem;background:transparent;border:none;outline:none;color:white;padding:.6rem 1rem;width:230px;transition:width var(--t)}
+#sIn::placeholder{color:rgba(255,255,255,.45)}
+#sIn:focus{width:290px}
+.s-go{background:rgba(255,255,255,.14);border:none;color:white;cursor:pointer;padding:.58rem .88rem;transition:var(--t);display:flex;align-items:center;border-left:1px solid rgba(255,255,255,.12);border-radius:0 50px 50px 0}
+.s-go:hover{background:rgba(255,255,255,.25)}
+.s-go svg{width:14px;height:14px}
+
+/* dropdown */
+.drop-menu{
+  position:absolute;top:calc(100% + 7px);left:0;right:0;
+  background:rgba(6,16,38,.97);backdrop-filter:blur(22px);
+  border:1px solid rgba(255,255,255,.13);border-radius:var(--r);
+  overflow:hidden;z-index:200;display:none;
+  box-shadow:0 20px 50px rgba(0,0,0,.45);max-height:300px;overflow-y:auto;min-width:320px;
+}
+.drop-menu.open{display:block}
+.drop-menu::-webkit-scrollbar{width:3px}
+.drop-menu::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:4px}
+.d-item{padding:.68rem 1rem;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.05);transition:background .15s;display:flex;align-items:flex-start;gap:.6rem}
+.d-item:last-child{border-bottom:none}
+.d-item:hover,.d-item.hi{background:rgba(255,255,255,.1)}
+.d-pin{font-size:.9rem;margin-top:.05rem}
+.d-city{font-size:.88rem;font-weight:500}
+.d-loc{font-size:.74rem;color:var(--text-c);margin-top:.08rem}
+.d-status{padding:.85rem 1rem;font-size:.83rem;color:var(--text-c);display:flex;align-items:center;gap:.5rem}
+
+/* main */
+main{flex:1;padding:1.4rem 1.6rem 3rem;max-width:1120px;margin:0 auto;width:100%}
+
+/* recent */
+.recent-row{display:flex;align-items:center;gap:.45rem;margin-bottom:1.1rem;flex-wrap:wrap;opacity:0;transition:opacity .4s}
+.recent-row.vis{opacity:1}
+.r-lbl{font-size:.72rem;color:var(--text-c);font-weight:500;text-transform:uppercase;letter-spacing:.07em}
+.rtag{font-size:.78rem;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:var(--text-b);padding:.2rem .68rem;border-radius:50px;cursor:pointer;transition:var(--t)}
+.rtag:hover{background:rgba(255,255,255,.18);color:white}
+
+/* state boxes */
+.sbox{text-align:center;padding:3rem 1rem}
+.sbox .ico{font-size:3.2rem;margin-bottom:.9rem}
+.sbox h2{font-family:'Syne',sans-serif;font-size:1.3rem;margin-bottom:.4rem}
+.sbox p{color:var(--text-b);font-size:.88rem;line-height:1.65;max-width:400px;margin:0 auto}
+.cpills{display:flex;gap:.45rem;justify-content:center;flex-wrap:wrap;margin-top:1.15rem}
+.spin-wrap{display:flex;flex-direction:column;align-items:center;gap:.7rem;padding:4rem}
+.spin{width:38px;height:38px;border:3px solid rgba(255,255,255,.18);border-top-color:white;border-radius:50%;animation:spinA .7s linear infinite}
+@keyframes spinA{to{transform:rotate(360deg)}}
+
+/* weather */
+.wx{display:none}.wx.vis{display:block}
+
+/* current card */
+.cc{
+  background:var(--glass);border:1px solid var(--glass-b);backdrop-filter:blur(20px);
+  border-radius:22px;padding:1.85rem;margin-bottom:1.15rem;
+  display:grid;grid-template-columns:1fr auto;gap:2rem;align-items:start;
+  position:relative;overflow:hidden;animation:ci .45s var(--ease) both;
+}
+@keyframes ci{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.cc::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.07),transparent 55%);pointer-events:none}
+
+.c-nm{font-family:'Syne',sans-serif;font-size:2rem;font-weight:700;letter-spacing:-.03em;line-height:1.1;margin-bottom:.2rem}
+.c-sub{font-size:.8rem;color:var(--text-b);margin-bottom:1rem;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.dot{opacity:.3}
+.t-row{display:flex;align-items:baseline;gap:.2rem;margin-bottom:.2rem}
+.t-val{font-family:'Syne',sans-serif;font-size:4.8rem;font-weight:700;line-height:1;cursor:pointer;transition:var(--t);letter-spacing:-.04em}
+.t-val:hover{opacity:.72}
+.t-sym{font-size:2rem;opacity:.6;font-weight:400}
+.c-cond{font-size:1rem;color:var(--text-b);font-style:italic;margin-bottom:1.3rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:.55rem}
+.stat{background:rgba(255,255,255,.07);border-radius:11px;padding:.55rem .75rem;transition:var(--t)}
+.stat:hover{background:rgba(255,255,255,.13);transform:translateY(-2px)}
+.s-l{font-size:.66rem;color:var(--text-c);text-transform:uppercase;letter-spacing:.07em;margin-bottom:.18rem}
+.s-v{font-size:.92rem;font-weight:500}
+
+/* icon side */
+.i-side{display:flex;flex-direction:column;align-items:center;gap:.5rem;padding-top:.4rem}
+.wx-ico{font-size:78px;line-height:1;filter:drop-shadow(0 4px 22px rgba(255,255,255,.22))}
+.i-sun  {animation:rSun 22s linear infinite}
+.i-cloud{animation:fCloud 5s ease-in-out infinite}
+.i-rain {animation:bRain 2s ease-in-out infinite}
+.i-snow {animation:sSpin 9s linear infinite}
+.i-storm{animation:storm 2.5s ease-in-out infinite}
+.i-mist {animation:mist 4s ease-in-out infinite}
+@keyframes rSun  {to{transform:rotate(360deg)}}
+@keyframes fCloud{0%,100%{transform:translateX(0)}50%{transform:translateX(9px)}}
+@keyframes bRain {0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
+@keyframes sSpin {to{transform:rotate(360deg)}}
+@keyframes storm {0%,85%,100%{filter:drop-shadow(0 0 6px rgba(255,255,150,.25))}90%{filter:drop-shadow(0 0 20px rgba(255,255,150,.85))}}
+@keyframes mist  {0%,100%{opacity:.75}50%{opacity:1}}
+.fl-txt{font-size:.78rem;color:var(--text-c);text-align:center}
+.sun-row{display:flex;gap:.9rem;font-size:.79rem;color:var(--text-b)}
+.sun-row span{display:flex;align-items:center;gap:.28rem}
+
+/* section label */
+.slbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-c);margin-bottom:.7rem;font-weight:500}
+
+/* forecast */
+.fc-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:.6rem;margin-bottom:1.15rem}
+.fc{background:var(--glass);border:1px solid var(--glass-b);backdrop-filter:blur(12px);border-radius:16px;padding:.95rem .55rem;text-align:center;transition:var(--t);position:relative;overflow:hidden;animation:ci .45s var(--ease) both}
+.fc::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.06),transparent 55%);pointer-events:none}
+.fc:hover{background:rgba(255,255,255,.15);transform:translateY(-5px);border-color:rgba(255,255,255,.27)}
+.fc-d{font-size:.7rem;color:var(--text-c);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.45rem}
+.fc-i{font-size:2rem;margin-bottom:.45rem}
+.fc-t{display:flex;justify-content:center;gap:.38rem;align-items:baseline}
+.fc-mx{font-size:.92rem;font-weight:600}
+.fc-mn{font-size:.78rem;color:var(--text-c)}
+.fc-ds{font-size:.66rem;color:var(--text-b);margin-top:.3rem;line-height:1.3}
+.fc:nth-child(1){animation-delay:.04s}.fc:nth-child(2){animation-delay:.08s}.fc:nth-child(3){animation-delay:.12s}.fc:nth-child(4){animation-delay:.16s}.fc:nth-child(5){animation-delay:.20s}
+
+/* detail grid */
+.det-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:.6rem;margin-bottom:1.15rem}
+.det{background:var(--glass);border:1px solid var(--glass-b);backdrop-filter:blur(12px);border-radius:16px;padding:1rem 1.1rem;display:flex;align-items:center;gap:.85rem;transition:var(--t);animation:ci .45s var(--ease) both}
+.det:hover{background:rgba(255,255,255,.14);transform:translateY(-3px)}
+.det-ico{font-size:1.8rem;flex-shrink:0;opacity:.85}
+.d-lbl{font-size:.68rem;color:var(--text-c);text-transform:uppercase;letter-spacing:.07em;margin-bottom:.18rem}
+.d-val{font-size:.98rem;font-weight:500}
+.d-sub{font-size:.73rem;color:var(--text-b);margin-top:.12rem}
+.pbar{height:3px;background:rgba(255,255,255,.15);border-radius:4px;margin-top:.45rem;overflow:hidden}
+.pfill{height:100%;border-radius:4px;background:linear-gradient(90deg,#4CAF50,#FFEB3B,#F44336);transition:width .9s var(--ease)}
+
+/* modal */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.modal-bg.open{display:flex}
+.modal{background:linear-gradient(145deg,#0c1c3a,#07112a);border:1px solid rgba(255,255,255,.17);border-radius:22px;padding:1.9rem;max-width:450px;width:92%;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.modal h2{font-family:'Syne',sans-serif;font-size:1.35rem;margin-bottom:.55rem}
+.modal p{color:var(--text-b);font-size:.87rem;line-height:1.7;margin-bottom:1rem}
+.modal a{color:#64b5f6}
+.m-in{width:100%;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);color:white;padding:.72rem 1rem;border-radius:11px;font-family:'Instrument Sans',sans-serif;font-size:.9rem;outline:none;margin-bottom:.45rem;transition:var(--t)}
+.m-in:focus{border-color:rgba(255,255,255,.44);background:rgba(255,255,255,.13)}
+.m-in::placeholder{color:rgba(255,255,255,.35)}
+.m-note{font-size:.76rem;color:var(--text-c);margin-bottom:1rem}
+.m-row{display:flex;gap:.55rem}
+.m-x{position:absolute;top:1rem;right:1rem;background:none;border:none;color:var(--text-c);cursor:pointer;font-size:1.1rem;transition:var(--t);padding:.25rem}
+.m-x:hover{color:white}
+
+/* error */
+.err-box{display:none}.err-box.vis{display:block}
+
+/* tip */
+[data-tip]{position:relative;cursor:help}
+[data-tip]::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);background:rgba(0,0,0,.85);color:white;font-size:.7rem;padding:.28rem .55rem;border-radius:6px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .18s;z-index:10}
+[data-tip]:hover::after{opacity:1}
+
+/* responsive */
+@media(max-width:680px){
+  header{padding:.9rem 1rem}
+  main{padding:1rem 1rem 2.5rem}
+  .cc{grid-template-columns:1fr;gap:.9rem}
+  .i-side{flex-direction:row;justify-content:space-between;align-items:center}
+  .wx-ico{font-size:52px}
+  .t-val{font-size:3.4rem}
+  .c-nm{font-size:1.5rem}
+  .fc-grid{grid-template-columns:repeat(3,1fr)}
+  #sIn{width:150px}
+  #sIn:focus{width:195px}
+}
+@media(max-width:380px){
+  .fc-grid{grid-template-columns:repeat(2,1fr)}
+  .fc:last-child{display:none}
+}
+</style>
+</head>
+<body>
+<div id="atmo"></div>
+<div class="app">
+
+<!-- HEADER -->
+<header>
+  <div class="logo">🌐 Nimbus <em>Global</em></div>
+  <div class="hdr-r">
+    <div id="badge" class="demo" onclick="openModal()">⚠ Demo Mode</div>
+    <button class="pill" onclick="getLocation()" id="locBtn">📍 My Location</button>
+    <button class="pill" onclick="openModal()">🔑 API Key</button>
+    <button class="pill" onclick="toggleUnit()">°C ⇌ °F</button>
+    <div class="s-wrap">
+      <div class="s-box">
+        <input id="sIn" type="text" placeholder="City, town, village, county…" autocomplete="off" spellcheck="false">
+        <button class="s-go" onclick="triggerSearch()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        </button>
+      </div>
+      <div class="drop-menu" id="dMenu"></div>
+    </div>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main>
+  <div class="recent-row" id="recentRow">
+    <span class="r-lbl">Recent</span>
+    <div id="recentTags"></div>
+  </div>
+
+  <!-- Welcome -->
+  <div id="welcome" class="sbox">
+    <div class="ico">🌍</div>
+    <h2>Every city. Every country. Worldwide.</h2>
+    <p>Powered by OpenWeatherMap's geocoding API — covering <strong>200,000+ locations</strong> globally including small towns, counties and villages like Mandera East, Lodwar, Wajir, Marsabit and more.</p>
+    <br>
+    <p style="font-size:.8rem;color:var(--text-c)">🔑 Add your free API key for live global search · or try demo cities below:</p>
+    <div class="cpills">
+      <button class="pill" onclick="search('Nairobi, Kenya')">🇰🇪 Nairobi</button>
+      <button class="pill" onclick="search('Mandera, Kenya')">🇰🇪 Mandera</button>
+      <button class="pill" onclick="search('Wajir, Kenya')">🇰🇪 Wajir</button>
+      <button class="pill" onclick="search('Marsabit, Kenya')">🇰🇪 Marsabit</button>
+      <button class="pill" onclick="search('Kisumu, Kenya')">🇰🇪 Kisumu</button>
+      <button class="pill" onclick="search('Mombasa, Kenya')">🇰🇪 Mombasa</button>
+      <button class="pill" onclick="search('Lagos, Nigeria')">🇳🇬 Lagos</button>
+      <button class="pill" onclick="search('Accra, Ghana')">🇬🇭 Accra</button>
+      <button class="pill" onclick="search('London, UK')">🇬🇧 London</button>
+      <button class="pill" onclick="search('Tokyo, Japan')">🇯🇵 Tokyo</button>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loadBox" style="display:none">
+    <div class="spin-wrap"><div class="spin"></div><p style="color:var(--text-b);font-size:.86rem">Searching worldwide…</p></div>
+  </div>
+
+  <!-- Error -->
+  <div id="errBox" class="err-box sbox">
+    <div class="ico">🌫️</div>
+    <h2 id="errT">Location not found</h2>
+    <p id="errD">Try adding the country name, e.g. <em>"Mandera East, Kenya"</em> or <em>"Lodwar, Kenya"</em>. OpenWeatherMap covers 200,000+ towns worldwide.</p>
+  </div>
+
+  <!-- Weather data -->
+  <div id="wxBox" class="wx">
+    <div class="cc" id="cc">
+      <div>
+        <div class="c-nm" id="cCity">—</div>
+        <div class="c-sub">
+          <span id="cReg">—</span><span class="dot">·</span>
+          <span id="cCoord">—</span><span class="dot">·</span>
+          <span id="cTime">—</span>
+        </div>
+        <div class="t-row">
+          <div class="t-val" id="cTemp" data-tip="Click to toggle °C / °F" onclick="toggleUnit()">—</div>
+          <div class="t-sym" id="cUnit">°C</div>
+        </div>
+        <div class="c-cond" id="cCond">—</div>
+        <div class="stats" id="cStats"></div>
+      </div>
+      <div class="i-side">
+        <div class="wx-ico" id="cIco">☀️</div>
+        <div class="fl-txt" id="cFeels">—</div>
+        <div class="sun-row">
+          <span>🌅 <span id="cSR">—</span></span>
+          <span>🌇 <span id="cSS">—</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="slbl">5-Day Forecast</div>
+    <div class="fc-grid" id="fcGrid"></div>
+
+    <div class="slbl">Atmospheric Details</div>
+    <div class="det-grid" id="detGrid"></div>
+  </div>
+</main>
+
+<footer style="text-align:center;padding:.9rem;color:var(--text-c);font-size:.72rem;position:relative;z-index:1">
+  Nimbus Global · <a href="https://openweathermap.org" style="color:rgba(255,255,255,.28)">OpenWeatherMap</a> · 200,000+ locations worldwide · <span id="upd"></span>
+</footer>
+</div>
+
+<!-- Modal -->
+<div class="modal-bg" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <button class="m-x" onclick="closeModal()">✕</button>
+    <h2>🔑 API Key Setup</h2>
+    <p>
+      Get a <strong>free</strong> key at <a href="https://openweathermap.org/api" target="_blank">openweathermap.org/api</a>.
+      Free tier = 1,000 calls/day. Covers <strong>every city, town, village and county worldwide</strong> — including small towns in rural Kenya, remote Pacific islands, Arctic settlements and more.
+      <br><br>
+      <strong>For small towns:</strong> include the country, e.g. <em>"Mandera East, Kenya"</em> or <em>"Lodwar, Kenya"</em>.
+    </p>
+    <input class="m-in" type="text" id="keyIn" placeholder="Paste API key here…" maxlength="64">
+    <div class="m-note">Stored only in your browser. Never transmitted elsewhere.</div>
+    <div class="m-row">
+      <button class="pill" onclick="saveKey()" style="flex:1;justify-content:center;font-size:.88rem;padding:.6rem 1rem">✓ Save & Use Live Data</button>
+      <button class="pill" onclick="clearKey()" style="opacity:.6">Demo Mode</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ────────────────────────────────────────────
+let KEY     = localStorage.getItem('nb2_key') || '';
+let isFahr  = false;
+let recent  = JSON.parse(localStorage.getItem('nb2_rec') || '[]');
+let cur     = null;
+let sTimer  = null;
+let ddIdx   = -1;
+
+// ── INIT ─────────────────────────────────────────────
+(function(){
+  updateBadge();
+  renderRecent();
+  initSearch();
+  atmo('clear');
+})();
+
+// ── BADGE ─────────────────────────────────────────────
+function updateBadge(){
+  const b = document.getElementById('badge');
+  b.className = KEY ? 'ok' : 'demo';
+  b.textContent = KEY ? '✓ Live Data' : '⚠ Demo Mode';
+}
+
+// ── ATMOSPHERE ────────────────────────────────────────
+const BG = {
+  clear:  'linear-gradient(155deg,#0a2a4a,#0e4080 28%,#1565c0 58%,#42a5f5)',
+  clouds: 'linear-gradient(155deg,#37474f,#546e7a 30%,#78909c 62%,#b0bec5)',
+  rain:   'linear-gradient(155deg,#1a2332,#263445 28%,#344a5e 58%,#4a6278)',
+  storm:  'linear-gradient(155deg,#0d0d1a,#111827 28%,#1e2d4a 58%,#253550)',
+  snow:   'linear-gradient(155deg,#5c7a8a,#7d9aa8 28%,#9eb8c4 58%,#c5d8e0)',
+  night:  'linear-gradient(155deg,#020408,#070e1c 28%,#0d1a35 58%,#152344)',
+  haze:   'linear-gradient(155deg,#4a3f2a,#6b5c3e 28%,#8a7a5a 58%,#b0a080)',
+};
+function atmo(type){
+  document.body.style.background = BG[type] || BG.clear;
+  const c = document.getElementById('atmo'); c.innerHTML='';
+  if(type==='rain'||type==='storm'){
+    for(let i=0;i<65;i++){
+      const d=document.createElement('div'); d.className='drop';
+      d.style.cssText=`left:${Math.random()*110-5}%;width:1.5px;height:${12+Math.random()*18}px;animation-duration:${.45+Math.random()*.55}s;animation-delay:-${Math.random()*2}s;--dx:${-8+Math.random()*16}px;opacity:${.35+Math.random()*.45}`;
+      c.appendChild(d);
+    }
+  } else if(type==='snow'){
+    for(let i=0;i<50;i++){
+      const f=document.createElement('div'); f.className='flake';
+      const sz=3+Math.random()*5;
+      f.style.cssText=`left:${Math.random()*100}%;width:${sz}px;height:${sz}px;animation-duration:${4+Math.random()*5}s;animation-delay:-${Math.random()*6}s;--dx:${-40+Math.random()*80}px`;
+      c.appendChild(f);
+    }
+  } else if(type==='night'){
+    for(let i=0;i<75;i++){
+      const s=document.createElement('div'); s.className='star2';
+      const sz=Math.random()<.25?2.5:1.5;
+      s.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*65}%;width:${sz}px;height:${sz}px;animation-duration:${1.5+Math.random()*3}s;animation-delay:-${Math.random()*3}s`;
+      c.appendChild(s);
+    }
+  }
+}
+function skyType(cond){
+  const c=cond.toLowerCase();
+  if(c.includes('thunder')||c.includes('storm')) return 'storm';
+  if(c.includes('snow')||c.includes('sleet')||c.includes('blizzard')) return 'snow';
+  if(c.includes('rain')||c.includes('drizzle')||c.includes('shower')) return 'rain';
+  if(c.includes('mist')||c.includes('fog')||c.includes('haze')||c.includes('smoke')||c.includes('dust')||c.includes('sand')) return 'haze';
+  if(c.includes('overcast')||c.includes('cloud')) return 'clouds';
+  return 'clear';
+}
+
+// ── ICONS ─────────────────────────────────────────────
+function wxIco(cond){
+  const c=cond.toLowerCase();
+  if(c.includes('thunder')||c.includes('storm'))  return{e:'⛈️',cl:'i-storm'};
+  if(c.includes('snow')||c.includes('blizzard'))  return{e:'❄️',cl:'i-snow'};
+  if(c.includes('sleet'))                         return{e:'🌨️',cl:'i-snow'};
+  if(c.includes('heavy rain'))                    return{e:'🌧️',cl:'i-rain'};
+  if(c.includes('rain')||c.includes('drizzle')||c.includes('shower')) return{e:'🌦️',cl:'i-rain'};
+  if(c.includes('mist')||c.includes('fog'))       return{e:'🌫️',cl:'i-mist'};
+  if(c.includes('haze')||c.includes('smoke')||c.includes('dust')) return{e:'🌁',cl:'i-mist'};
+  if(c.includes('overcast'))                      return{e:'☁️',cl:'i-cloud'};
+  if(c.includes('cloud'))                         return{e:'⛅',cl:'i-cloud'};
+  return{e:'☀️',cl:'i-sun'};
+}
+
+// ── UNITS ─────────────────────────────────────────────
+function disp(c){return isFahr?Math.round(c*9/5+32):Math.round(c)}
+function unit(){return isFahr?'°F':'°C'}
+function fmtT(c){return `${disp(c)}${unit()}`}
+function toggleUnit(){isFahr=!isFahr;if(cur)render()}
+
+// ── SEARCH UI ─────────────────────────────────────────
+function initSearch(){
+  const inp=document.getElementById('sIn');
+  inp.addEventListener('keydown',e=>{
+    const items=document.querySelectorAll('.d-item');
+    if(e.key==='ArrowDown'){e.preventDefault();ddIdx=Math.min(ddIdx+1,items.length-1);hiDD(items)}
+    else if(e.key==='ArrowUp'){e.preventDefault();ddIdx=Math.max(ddIdx-1,0);hiDD(items)}
+    else if(e.key==='Enter'){e.preventDefault();ddIdx>=0&&items[ddIdx]?items[ddIdx].click():triggerSearch()}
+    else if(e.key==='Escape')closeDD();
+  });
+  inp.addEventListener('input',()=>{
+    clearTimeout(sTimer); ddIdx=-1;
+    const v=inp.value.trim();
+    if(v.length<2){closeDD();return}
+    sTimer=setTimeout(()=>fetchSugg(v),300);
+  });
+  document.addEventListener('click',e=>{if(!e.target.closest('.s-wrap'))closeDD()});
+}
+function hiDD(items){items.forEach((el,i)=>el.classList.toggle('hi',i===ddIdx))}
+function closeDD(){document.getElementById('dMenu').classList.remove('open');ddIdx=-1}
+
+// ── AUTOCOMPLETE ──────────────────────────────────────
+// Strategy: use OWM Geocoding API which covers 200,000+ locations.
+// Falls back gracefully with smart re-tries.
+async function fetchSugg(q){
+  const m=document.getElementById('dMenu');
+  if(!KEY){
+    // Offline demo list — expanded with East African towns
+    const demos=[
+      'Nairobi, Kenya','Mombasa, Kenya','Kisumu, Kenya','Nakuru, Kenya',
+      'Eldoret, Kenya','Thika, Kenya','Malindi, Kenya','Kitale, Kenya',
+      'Garissa, Kenya','Mandera, Kenya','Wajir, Kenya','Marsabit, Kenya',
+      'Lodwar, Kenya','Moyale, Kenya','Isiolo, Kenya','Nanyuki, Kenya',
+      'Embu, Kenya','Machakos, Kenya','Kericho, Kenya','Nyeri, Kenya',
+      'Meru, Kenya','Lamu, Kenya','Voi, Kenya','Homa Bay, Kenya',
+      'Bungoma, Kenya','Kakamega, Kenya','Webuye, Kenya','Mumias, Kenya',
+      'Dar es Salaam, Tanzania','Kampala, Uganda','Addis Ababa, Ethiopia',
+      'Kigali, Rwanda','Bujumbura, Burundi','Harare, Zimbabwe',
+      'Lusaka, Zambia','Lilongwe, Malawi','Maputo, Mozambique',
+      'Lagos, Nigeria','Abuja, Nigeria','Accra, Ghana','Dakar, Senegal',
+      'Cairo, Egypt','Casablanca, Morocco','Johannesburg, South Africa',
+      'Cape Town, South Africa','Tunis, Tunisia','Algiers, Algeria',
+      'London, UK','Paris, France','Berlin, Germany','Madrid, Spain',
+      'Rome, Italy','Amsterdam, Netherlands','Stockholm, Sweden',
+      'New York, USA','Los Angeles, USA','Chicago, USA','Houston, USA',
+      'Toronto, Canada','São Paulo, Brazil','Buenos Aires, Argentina',
+      'Tokyo, Japan','Beijing, China','Mumbai, India','Delhi, India',
+      'Dubai, UAE','Riyadh, Saudi Arabia','Istanbul, Turkey',
+      'Sydney, Australia','Melbourne, Australia','Auckland, New Zealand',
+    ];
+    const ql=q.toLowerCase();
+    const matches=demos.filter(d=>d.toLowerCase().includes(ql)).slice(0,7);
+    if(!matches.length){
+      m.innerHTML=`<div class="d-status">No demo suggestions — <button onclick="openModal()" style="background:none;border:none;color:#64b5f6;cursor:pointer;font-size:.83rem">add API key</button> for full global search</div>`;
+      m.classList.add('open');return;
+    }
+    m.innerHTML=matches.map(x=>{
+      const[city,...rest]=x.split(', ');
+      return`<div class="d-item" onclick="search('${esc(x)}')" ><span class="d-pin">📍</span><div><div class="d-city">${city}</div><div class="d-loc">${rest.join(', ')}</div></div></div>`;
+    }).join('');
+    m.classList.add('open');return;
+  }
+  m.innerHTML=`<div class="d-status"><div class="spin" style="width:16px;height:16px;border-width:2px;flex-shrink:0"></div> Searching worldwide…</div>`;
+  m.classList.add('open');
+  try{
+    // OWM Geocoding — works for ANY city/town/village globally
+    const r=await fetch(`https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(q)}&limit=8&appid=${KEY}`);
+    const data=await r.json();
+    if(!Array.isArray(data)||!data.length){
+      m.innerHTML=`<div class="d-status">No results. Try adding country name, e.g. "${q}, Kenya"</div>`;return;
+    }
+    m.innerHTML=data.map(d=>{
+      const loc=[d.state,d.country].filter(Boolean).join(', ');
+      const localNames=d.local_names?Object.values(d.local_names)[0]:'';
+      const extra=localNames&&localNames!==d.name?` · ${localNames}`:'';
+      return`<div class="d-item" onclick="byCoords(${d.lat},${d.lon},'${esc(d.name)}','${esc(loc)}')">
+        <span class="d-pin">📍</span>
+        <div><div class="d-city">${d.name}${extra}</div><div class="d-loc">${loc} · ${d.lat.toFixed(3)}°, ${d.lon.toFixed(3)}°</div></div>
+      </div>`;
+    }).join('');
+  }catch{m.innerHTML=`<div class="d-status">Search error — check API key</div>`}
+}
+
+function esc(s){return(s||'').replace(/'/g,"\\'").replace(/"/g,'&quot;')}
+
+function triggerSearch(){
+  const v=document.getElementById('sIn').value.trim();
+  if(!v)return;
+  closeDD();
+  search(v);
+}
+
+// ── GEOCODING: MULTI-STRATEGY ─────────────────────────
+// Tries progressively broader queries to maximise find rate
+async function geoResolve(query){
+  if(!KEY) throw new Error('no_key');
+  const attempts=[
+    query,                                          // "Mandera East, Kenya"
+    query.replace(/\s+east$/i,'').replace(/\s+west$/i,'').replace(/\s+north$/i,'').replace(/\s+south$/i,'').replace(/\s+central$/i,''), // strip suffix
+    query.split(',')[0].trim(),                     // just city part
+    query.replace(/\s+/g,' ').trim(),               // normalised whitespace
+  ];
+  // deduplicate
+  const unique=[...new Set(attempts.map(s=>s.trim().toLowerCase()))].map((_,i)=>attempts[i]||attempts[0]);
+
+  for(const q of unique){
+    if(!q) continue;
+    const url=`https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(q)}&limit=5&appid=${KEY}`;
+    const r=await fetch(url);
+    const data=await r.json();
+    if(Array.isArray(data)&&data.length) return data[0];
+  }
+  throw new Error('not_found');
+}
+
+// ── MAIN SEARCH ───────────────────────────────────────
+async function search(query){
+  document.getElementById('sIn').value=query;
+  closeDD();
+  if(!KEY){demoSearch(query);return;}
+  setState('load');
+  try{
+    const geo=await geoResolve(query);
+    await byCoords(geo.lat,geo.lon,geo.name,[geo.state,geo.country].filter(Boolean).join(', '));
+  }catch(e){
+    setState('err');
+    document.getElementById('errT').textContent='Location not found';
+    document.getElementById('errD').innerHTML=`<em>"${query}"</em> wasn't found. Tips:<br>
+      • Add country: <em>"Mandera East, Kenya"</em><br>
+      • Try nearby larger town<br>
+      • Check spelling`;
+  }
+}
+
+async function byCoords(lat,lon,name,region){
+  if(!KEY){showDemoCoords(lat,lon,name,region);return;}
+  setState('load');
+  try{
+    const[wRes,fRes]=await Promise.all([
+      fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${KEY}&units=metric`),
+      fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${KEY}&units=metric`)
+    ]);
+    if(!wRes.ok) throw new Error('api');
+    const w=await wRes.json(),f=await fRes.json();
+    const tz=w.timezone||0;
+    cur={
+      name:w.name||name, region, lat, lon,
+      temp:w.main.temp, feels:w.main.feels_like,
+      cond:w.weather[0].description,
+      hum:w.main.humidity, wind:w.wind.speed,
+      windDeg:w.wind.deg||0, pres:w.main.pressure,
+      vis:w.visibility||10000,
+      dew:dew(w.main.temp,w.main.humidity),
+      cloud:w.clouds?.all||0,
+      sr:utcT(w.sys.sunrise,tz),
+      ss:utcT(w.sys.sunset,tz),
+      fc:buildFC(f),
+    };
+    saveRecent(name+(region?', '+region.split(', ').pop():''));
+    render();
+  }catch{
+    setState('err');
+    document.getElementById('errT').textContent='Weather data unavailable';
+    document.getElementById('errD').textContent='Could not retrieve data. Verify your API key is active (new keys take ~2hrs to activate).';
+  }
+}
+
+// ── DEMO MODE ─────────────────────────────────────────
+function demoSearch(query){
+  const q=query.toLowerCase(),h=[...q].reduce((a,c)=>a+c.charCodeAt(0),0);
+  const conds=['clear sky','few clouds','scattered clouds','broken clouds','overcast clouds','light rain','moderate rain','heavy rain','light snow','thunderstorm','mist','haze'];
+  const cond=conds[h%conds.length];
+  const base=8+(h%32);
+  cur={
+    name:query.split(',')[0].trim(), region:query.includes(',')?query.split(',').slice(1).join(',').trim():'Demo Data',
+    lat:((h*13)%180)-90, lon:((h*7)%360)-180,
+    temp:base, feels:base-2, cond,
+    hum:35+(h%55), wind:.5+(h%14), windDeg:h%360,
+    pres:985+(h%45), vis:3000+(h%7000), dew:base-8, cloud:h%100,
+    sr:'06:'+String(5+h%45).padStart(2,'0'),
+    ss:'18:'+String(h%55).padStart(2,'0'),
+    fc:['Mon','Tue','Wed','Thu','Fri'].map((d,i)=>({
+      day:d, max:base+i+(h%5), min:base-4+i,
+      desc:cap(conds[(h+i)%conds.length]),
+      ico:wxIco(conds[(h+i)%conds.length]).e,
+    })),
+  };
+  saveRecent(query.split(',')[0].trim());
+  render();
+}
+function showDemoCoords(lat,lon,name,region){demoSearch((name||'Location')+(region?', '+region:''))}
+
+// ── RENDER ────────────────────────────────────────────
+function render(){
+  setState('wx');
+  const d=cur;
+  atmo(skyType(d.cond));
+  document.getElementById('cCity').textContent=d.name;
+  document.getElementById('cReg').textContent=d.region||'—';
+  document.getElementById('cCoord').textContent=`${Math.abs(d.lat).toFixed(2)}°${d.lat>=0?'N':'S'}, ${Math.abs(d.lon).toFixed(2)}°${d.lon>=0?'E':'W'}`;
+  document.getElementById('cTime').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  document.getElementById('cTemp').textContent=disp(d.temp);
+  document.getElementById('cUnit').textContent=unit();
+  document.getElementById('cCond').textContent=cap(d.cond);
+  document.getElementById('cStats').innerHTML=[
+    {l:'Humidity',v:`${d.hum}%`},{l:'Wind',v:`${d.wind.toFixed(1)} m/s`},
+    {l:'Pressure',v:`${d.pres} hPa`},{l:'Visibility',v:`${(d.vis/1000).toFixed(1)} km`},
+    {l:'Feels Like',v:fmtT(d.feels)},{l:'Dew Point',v:fmtT(d.dew)},
+    {l:'Cloud Cover',v:`${d.cloud}%`},{l:'Wind Dir',v:dir(d.windDeg)},
+  ].map(s=>`<div class="stat"><div class="s-l">${s.l}</div><div class="s-v">${s.v}</div></div>`).join('');
+  const ic=wxIco(d.cond);
+  const ico=document.getElementById('cIco');
+  ico.textContent=ic.e; ico.className='wx-ico '+ic.cl;
+  document.getElementById('cFeels').textContent=`Feels like ${fmtT(d.feels)}`;
+  document.getElementById('cSR').textContent=d.sr;
+  document.getElementById('cSS').textContent=d.ss;
+  renderFC(d.fc, d.temp);
+  renderDet(d);
+  document.getElementById('upd').textContent=`Updated ${new Date().toLocaleTimeString()}`;
+}
+
+function renderFC(fc, base){
+  if(!fc?.length){document.getElementById('fcGrid').innerHTML='<div style="color:var(--text-c);font-size:.84rem;grid-column:1/-1">5-day forecast available with API key.</div>';return}
+  document.getElementById('fcGrid').innerHTML=fc.map(f=>
+    `<div class="fc"><div class="fc-d">${f.day}</div><div class="fc-i">${f.ico||wxIco(f.desc||'clear').e}</div>
+    <div class="fc-t"><span class="fc-mx">${disp(f.max)}°</span><span class="fc-mn">${disp(f.min)}°</span></div>
+    <div class="fc-ds">${f.desc}</div></div>`
+  ).join('');
+}
+
+function renderDet(d){
+  const pTrend=d.pres>1022?'↑ High — stable & fair':d.pres<998?'↓ Low — rain likely':'→ Normal range';
+  document.getElementById('detGrid').innerHTML=`
+    <div class="det"><div class="det-ico">💧</div><div><div class="d-lbl">Humidity</div><div class="d-val">${d.hum}%</div><div class="pbar"><div class="pfill" style="width:${Math.min(100,d.hum)}%"></div></div></div></div>
+    <div class="det"><div class="det-ico">🌬️</div><div><div class="d-lbl">Wind</div><div class="d-val">${d.wind.toFixed(1)} m/s · ${dir(d.windDeg)}</div><div class="d-sub">${(d.wind*3.6).toFixed(1)} km/h · ${d.windDeg}° bearing</div></div></div>
+    <div class="det"><div class="det-ico">🌡️</div><div><div class="d-lbl">Barometric Pressure</div><div class="d-val">${d.pres} hPa</div><div class="d-sub">${pTrend}</div></div></div>
+    <div class="det"><div class="det-ico">👁️</div><div><div class="d-lbl">Visibility</div><div class="d-val">${(d.vis/1000).toFixed(1)} km</div><div class="pbar"><div class="pfill" style="width:${Math.min(100,d.vis/100)}%;background:linear-gradient(90deg,#e74c3c,#f1c40f,#2ecc71)"></div></div><div class="d-sub">${d.vis>=10000?'Excellent':d.vis>=5000?'Good':d.vis>=2000?'Moderate':'Poor'}</div></div></div>
+    <div class="det"><div class="det-ico">🌫️</div><div><div class="d-lbl">Dew Point</div><div class="d-val">${fmtT(d.dew)}</div><div class="d-sub">${d.dew>22?'Very humid':d.dew>16?'Humid':d.dew>10?'Comfortable':'Dry'}</div></div></div>
+    <div class="det"><div class="det-ico">☁️</div><div><div class="d-lbl">Cloud Cover</div><div class="d-val">${d.cloud}%</div><div class="pbar"><div class="pfill" style="width:${d.cloud}%;background:linear-gradient(90deg,#42a5f5,#90a4ae)"></div></div></div></div>
+  `;
+}
+
+function buildFC(data){
+  if(!data?.list) return [];
+  const days={}, todayKey=new Date().toLocaleDateString('en-US',{weekday:'short'});
+  data.list.forEach(item=>{
+    const d=new Date(item.dt*1000);
+    const k=d.toLocaleDateString('en-US',{weekday:'short'});
+    if(k===todayKey) return;
+    if(!days[k]) days[k]={temps:[],descs:[]};
+    days[k].temps.push(item.main.temp);
+    days[k].descs.push(item.weather[0].description);
+  });
+  return Object.entries(days).slice(0,5).map(([day,v])=>{
+    const mid=v.descs[Math.floor(v.descs.length/2)];
+    return{day,max:Math.max(...v.temps),min:Math.min(...v.temps),desc:cap(mid),ico:wxIco(mid).e};
+  });
+}
+
+// ── GEOLOCATION ───────────────────────────────────────
+function getLocation(){
+  if(!navigator.geolocation){alert('Geolocation not supported.');return}
+  const btn=document.getElementById('locBtn'); btn.textContent='⏳ Locating…';
+  navigator.geolocation.getCurrentPosition(
+    pos=>{
+      btn.textContent='📍 My Location';
+      const{latitude:lat,longitude:lon}=pos.coords;
+      if(KEY){
+        fetch(`https://api.openweathermap.org/geo/1.0/reverse?lat=${lat}&lon=${lon}&limit=1&appid=${KEY}`)
+          .then(r=>r.json()).then(d=>{
+            if(d.length) byCoords(d[0].lat,d[0].lon,d[0].name,[d[0].state,d[0].country].filter(Boolean).join(', '));
+            else byCoords(lat,lon,'Your Location','');
+          }).catch(()=>byCoords(lat,lon,'Your Location',''));
+      } else {
+        demoSearch('Your Location');
+      }
+    },
+    ()=>{document.getElementById('locBtn').textContent='📍 My Location'}
+  );
+}
+
+// ── RECENT ────────────────────────────────────────────
+function saveRecent(q){
+  const n=q.trim();
+  recent=[n,...recent.filter(r=>r.toLowerCase()!==n.toLowerCase())].slice(0,7);
+  localStorage.setItem('nb2_rec',JSON.stringify(recent));
+  renderRecent();
+}
+function renderRecent(){
+  const row=document.getElementById('recentRow');
+  const tags=document.getElementById('recentTags');
+  if(!recent.length){row.classList.remove('vis');return}
+  tags.innerHTML=recent.map(r=>`<span class="rtag" onclick="search('${esc(r)}')">${r}</span>`).join('');
+  row.classList.add('vis');
+}
+
+// ── MODAL ─────────────────────────────────────────────
+function openModal(){document.getElementById('keyIn').value=KEY;document.getElementById('modal').classList.add('open')}
+function closeModal(){document.getElementById('modal').classList.remove('open')}
+function saveKey(){const k=document.getElementById('keyIn').value.trim();if(!k)return;KEY=k;localStorage.setItem('nb2_key',k);updateBadge();closeModal()}
+function clearKey(){KEY='';localStorage.removeItem('nb2_key');updateBadge();closeModal()}
+
+// ── STATE ─────────────────────────────────────────────
+function setState(s){
+  document.getElementById('welcome').style.display  = s==='welcome'?'block':'none';
+  document.getElementById('loadBox').style.display  = s==='load'?'block':'none';
+  document.getElementById('errBox').className       = 'err-box sbox'+(s==='err'?' vis':'');
+  document.getElementById('wxBox').className        = 'wx'+(s==='wx'?' vis':'');
+}
+
+// ── UTILS ─────────────────────────────────────────────
+function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):''}
+function dew(t,h){return Math.round(t-(100-h)/5)}
+function utcT(unix,off){const d=new Date((unix+off)*1000);return d.toUTCString().slice(17,22)}
+function dir(deg){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(deg/22.5)%16]}
+</script>
+</body>
+</html>
